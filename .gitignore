@@ -16,3 +16,7 @@ tools/
 
 # 模型产出的工程样例
 license_system/
+
+# 打补丁前的本地备份
+*.bak-*
+

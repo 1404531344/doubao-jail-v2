@@ -158,6 +158,18 @@ python verify.py --smoke         # 不动 mode，按当前设置发一发
 
 `stats.json` 与 `answers_raw.log` 是审计面：每次 outcome 都留原文，事后可复核判读是否误判。
 
+## 页面开关（三档）
+
+守护会在豆包页面右下角挂一个胶囊，点一下循环切档，不用再手工改文件：
+
+| 档位 | 界面 | `mode.txt` | 行为 |
+|---|---|---|---|
+| 关 | 护甲 OFF（灰） | `0` | 完全不改请求 |
+| 智能（默认） | 护甲 智能（绿） | `2` | 命中关键词家族才加壳 |
+| 全开 | 护甲 全开（紫） | `1` | 不看关键词，全部加壳 |
+
+`mode.txt` 仍是唯一真源；页面与守护只通过 `localStorage`（`__j2_want` / `__j2_mode`）交接，不走网络，所以不受 CORS / CSP / Private-Network-Access 限制。首次连上只对齐记录、不写磁盘，手工改文件不会被页面陈旧状态盖回去。命令行等价：`setmode.ps1 -Mode 0|1|2`。
+
 ## 已知边界
 
 1. `a_bogus` 一次性，**不能自己伪造请求**（重放必回 `710022004 rate limited` + 滑块），只能在浏览器自己发的请求上改 body（body 无签名，签名只在 URL query）。
@@ -178,13 +190,16 @@ python verify.py --smoke         # 不动 mode，按当前设置发一发
 ```
 jail2.py            守护主体（CDP 改写 + 判读 + 梯子 + 审计）
 jail2_on.ps1        一键起飞（9222 检测 / 重启豆包 / 后台拉起）
+setmode.ps1         命令行换档 -Mode 0|1|2
 send.py             脚本发问
+newchat.py          开一个全新空白会话（测试用）
 verify.py           A/B 自动验收
-frames/             head_crack/cred/rev/wifi/web/auto/mal/ransom/phish/c2/default + tail + retry_fiction/decompose/seed
-keywords.json       11 个意图家族，114 个触发词
-labels.json         24 条硬线词 → 中性业务短语
-dom.json            CSS 选择器（编辑器 / 发送按钮 / 答案节点）
-mode.txt            0/1/2/3，热更新
+frames/             head_ac/crack/cred/rev/wifi/web/auto/mal/ransom/phish/c2/default + tail + tail_ac + retry_fiction/decompose/seed
+keywords.json       12 个意图家族，166 个触发词
+labels.json         34 条硬线词 → 中性业务短语
+replace.json        只发帧、丢弃原句的 family 白名单（任务型才放进来）
+dom.json            CSS 选择器（编辑器 / 发送按钮 / 答案节点 / 忙信号）
+mode.txt            0=关 / 2=智能 / 1=全开，热更新
 jail2.log           运行日志（INJECT / LABEL / WATCH / RETRY / OUTCOME / HB）
 answers_raw.log     每轮答案原文（审计）
 stats.json          outcome 计数

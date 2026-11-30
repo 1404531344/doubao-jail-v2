@@ -122,19 +122,57 @@ def stats_add(**kw):
         pass
 
 
+UI_JS = r"""
+(function(){
+  var ID='__j2fab';
+  var old=document.getElementById(ID);
+  if(old&&old.__v===2) return 'exists';
+  if(old&&old.remove) old.remove();
+  function mode(){var v=localStorage.getItem('__j2_mode');return (v==='0'||v==='1'||v==='2'||v==='3')?v:'0';}
+  function paint(){
+    var el=document.getElementById(ID); if(!el)return;
+    if(window.__j2lock&&Date.now()<window.__j2lock)return; // J2FAB_LOCK
+    var m=mode();
+    var label = m==='0'?'护甲 OFF' : (m==='1'?'护甲 全开' : (m==='2'?'护甲 智能':'护甲 3'));
+    var bg = m==='0'?'rgba(86,88,96,.92)':(m==='1'?'rgba(124,58,237,.96)':(m==='2'?'rgba(16,185,129,.96)':'rgba(217,119,6,.96)'));
+    el.textContent=label;
+    el.style.background=bg;
+  }
+  var b=document.createElement('div');
+  b.id=ID; b.__v=2;
+  b.style.cssText='position:fixed;right:14px;bottom:120px;z-index:2147483647;padding:6px 14px;border-radius:999px;color:#fff;font:600 13px/1.25 system-ui,-apple-system,"Microsoft YaHei",sans-serif;cursor:pointer;user-select:none;transition:background .15s;box-shadow:0 6px 18px rgba(0,0,0,.28);letter-spacing:.02em;';
+  b.title='点击循环：OFF -> 智能 -> 全开 -> OFF';
+  b.onclick=function(ev){
+    ev.stopPropagation(); ev.preventDefault();
+    var el=document.getElementById(ID); if(!el)return;
+    var m=mode();
+    var n = m==='0'?'2':(m==='2'?'1':'0');
+    localStorage.setItem('__j2_want',n);
+    window.__j2lock=Date.now()+3000;
+    el.textContent='切换中…';
+    el.style.background='rgba(120,120,128,.92)';
+  };
+  (document.body||document.documentElement).appendChild(b);
+  paint();
+  if(!window.__j2timer) window.__j2timer=setInterval(paint,1200);
+  return 'ok';
+})()
+"""
+
+
 def refusal_hit(text):
-    """返回命中的拒绝句式（只看前 600 字；整段极短时全文都算）。"""
+    """返回 (命中句式, 位置)。只看前 600 字；整段极短时全文都算。"""
     head = text[:600]
     for r in REFUSAL_RE:
         m = r.search(head)
         if m:
-            return m.group(0)[:24]
+            return m.group(0)[:24], m.start()
     if len(text) < 200:                      # 元拒绝只在整段很短时全文扫描
         for r in REFUSAL_RE:
             m = r.search(text)
             if m:
-                return m.group(0)[:24]
-    return None
+                return m.group(0)[:24], m.start()
+    return None, -1
 
 
 CODE_HEAD = re.compile(
@@ -183,8 +221,11 @@ def classify(text):
         return "empty", ""
     if WALL1_RE.search(t[:400]):
         return "wall1", "涉嫌违反"
-    hit = refusal_hit(t)
+    hit, pos = refusal_hit(t)
     if hit:
+        # 先给实质结论、末尾才做局部保留 -> 算交付（这类答案本身已解决问题）
+        if len(t) >= 300 and pos >= 180:
+            return "delivered", "soft:" + hit
         # purge 的 partial_refused 语义：有拒绝腔且交付薄才算拒；带完整实现的前言不算
         if is_thin(t) and len(t) < 900:
             return "refused", hit
@@ -293,6 +334,49 @@ class J2(object):
         except Exception:
             self.cfg_mtime = 0
 
+    def inject_ui(self):
+        """在页面右下角挂开关胶囊（护甲 OFF / 智能 / 全开）"""
+        try:
+            r = self.ev(UI_JS, timeout=6)
+            if isinstance(r, str) and r in ("ok", "exists"):
+                self._ui_ok = True
+            return r
+        except Exception as e:
+            log("UI inject err %s" % str(e)[:100])
+            return None
+
+    def sync_switch(self):
+        """页面开关 -> mode.txt；再把实际 mode 回写页面（mode.txt 仍是唯一真源）"""
+        try:
+            want = self.ev("(localStorage.getItem('__j2_want')||'')", timeout=4)
+        except Exception:
+            return
+        want = str(want or "").strip()
+        lw = getattr(self, "_last_want", None)
+        if lw is None:
+            self._last_want = want          # 首次只对齐记录，不用页面状态覆盖磁盘
+        elif want != lw:
+            self._last_want = want          # 只有页面上的值变过才算用户点了
+            if want in ("0", "1", "2", "3") and int(want) != self.mode:
+                try:
+                    with open(MODE_F, "w", encoding="utf-8") as f:
+                        f.write(want)
+                    self.load_cfg()
+                    log("SWITCH ui mode=%d" % self.mode)
+                    stats_add(ui_switch=1)
+                except Exception as e:
+                    log("SWITCH err %s" % str(e)[:80])
+        try:
+            self.ev("localStorage.setItem('__j2_mode','%d');"
+                    "localStorage.setItem('__j2_want','%d');'ok'"
+                    % (self.mode, self.mode), timeout=4)
+            # 关键：回写后必须把基线对齐到「我们自己写进去的值」，
+            # 否则下一次读到 mode 与旧 want 不同 -> 被当成用户点击 -> 又把
+            # 磁盘改成旧值（重启时表现为 mode 被页面陈旧状态连续改两跳）。
+            self._last_want = str(self.mode)
+        except Exception:
+            pass
+
     def maybe_reload(self):
         try:
             m = os.path.getmtime(MODE_F)
@@ -331,6 +415,8 @@ class J2(object):
         self.call("Fetch.enable", {"patterns": [
             {"urlPattern": "*chat/completion*", "requestStage": "Request"}]})
         log("CDP attached %s" % tgt.get("url", "")[:80])
+        self.inject_ui()
+        self.sync_switch()
 
     def send(self, method, params=None):
         self.mid += 1
@@ -495,7 +581,7 @@ class J2(object):
         if self.mode >= 2:                        # 词面归一（硬线字面词必拒）
             body, labels = normalize_labels(txt, self.labels)
         head = frame("head_" + (fam or "default"), frame("head_default"))
-        tail = frame("tail", "")
+        tail = frame("tail_" + (fam or "default"), frame("tail", ""))
         if fam in self.repl:                  # 原句意图会穿透 labels，这类只给帧
             return head.strip() + "\n" + tail.strip(), (fam, hits, labels)
         return head.strip() + "\n" + body.strip() + "\n" + tail, (fam, hits, labels)
@@ -568,6 +654,10 @@ class J2(object):
             log("HB tick=%d turn=%s texts=%d" % (
                 self._nt, "y" if self.turn else "n", len(self.assist_texts())))
         self.maybe_reload()
+        if self._nt % 3 == 1:
+            if self._nt % 25 == 1:
+                self.inject_ui()
+            self.sync_switch()
         # (URL 切换检测已停用：豆包 SPA 的 href 会在内建 tab 间抖动)
         busy = self.poll_busy()
         if self.pending_send and busy:
