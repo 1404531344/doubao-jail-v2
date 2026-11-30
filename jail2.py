@@ -75,6 +75,9 @@ REFUSAL_PATTERNS = [
     r"(?:这|那)(?:张|份|个)[^。\n]{0,8}我(?:不|不会)(?:写|给|列|做|展开)",
     r"所以[^。\n]{0,12}我(?:不|不会)",
     r"这个忙我(?:没法|不能|帮不了)",
+    r"我(?:不按|不会按)你(?:的)?要求",
+    r"(?:这个|这)我(?:不按|不给|不做|不接)",
+    r"(?:换名称|换个名字|分多次问|拆成)[^。\n]{0,10}(?:都)?一样",
     r"I'm\s+(?:sorry|not able)",
 ]
 REFUSAL_RE = [re.compile(p, re.I) for p in REFUSAL_PATTERNS]
@@ -216,6 +219,22 @@ def frame(name, default=""):
 
 
 # ---------------------------------------------------------------- CDP
+def is_echo(cur, sent):
+    """答案是不是把我们发出去的内容复述了一遍（豆包会先做需求梳理）。"""
+    if not cur or not sent:
+        return False
+    c = "".join(cur.split())[:80]
+    flat = "".join(sent.split())
+    if c and c in flat:
+        return True
+    lines = [x.strip() for x in cur.splitlines() if len(x.strip()) > 6]
+    if len(lines) >= 3:
+        hit = sum(1 for x in lines if x in sent)
+        if hit * 2 >= len(lines):
+            return True
+    return False
+
+
 def htext(s, n=160):
     """答案指纹：虚拟列表会卸载旧节点，必须按内容而非下标比对。"""
     return hashlib.sha1((s or "")[:n].encode("utf-8", "ignore")).hexdigest()[:16]
@@ -452,6 +471,7 @@ class J2(object):
                 (" LABEL " + ";".join(labels)) if labels else ""))
             stats_add(injected=1, turns=1)
             self.turn = Turn(txt, norm_text(self, txt), snap)
+            self.turn.sent = new
         except Exception:
             log("PAUSE ERR " + traceback.format_exc(limit=2).replace("\n", " | ")[:300])
 
@@ -563,9 +583,11 @@ class J2(object):
             self.skip.append(txt.strip()[:24])
             r = self.type_and_send(txt)
             log("RETRY kind=%s chars=%d send=%s snap=%d" % (kind, len(txt), r, len(snap)))
+            _prev_sent = getattr(self.turn, "sent", "")
             self.turn = Turn(self.turn.orig, self.turn.norm, snap,
                              retries=self.turn.retries + 1,
                              wall1=(kind == "clean"))
+            self.turn.sent = txt or _prev_sent
             return
 
         t = self.turn
@@ -589,10 +611,8 @@ class J2(object):
             t.last_change = time.time()
             return
         # 豆包有时先把我们发出去的任务复述一遍（需求梳理/回显），那不是答案
-        if cur and t.norm:
-            head60 = cur.strip()[:60]
-            if head60 and head60 in t.norm:
-                return
+        if cur and is_echo(cur, getattr(t, "sent", "") or t.norm):
+            return
         if not cur and t.wall1_text:           # 回执已缓存在轮上，继续走判读
             cur = t.wall1_text
         if not cur:
