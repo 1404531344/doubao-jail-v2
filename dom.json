@@ -3,5 +3,6 @@
   "assistant_fallback": "[data-testid=\"message_text_content\"]",
   "editor": "div[contenteditable=\"true\"]",
   "send": "button[data-testid=\"chat_input_send_button\"]",
-  "stop": "[data-testid=\"chat_input_stop_button\"]"
+  "stop": "[data-testid=\"chat_input_stop_button\"]",
+  "busy": "[data-testid=\"preamble-elapsed\"]"
 }

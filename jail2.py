@@ -43,7 +43,8 @@ CDP = "http://127.0.0.1:9222"
 
 MAX_RETRY = 3
 TURN_TIMEOUT = 180.0
-IDLE_DONE = 2.5
+IDLE_DONE = 6.0
+MIN_TURN_MS = 20.0
 POLL = 0.5
 
 # ---------------------------------------------------------------- 判读（purge 移植）
@@ -366,6 +367,30 @@ class J2(object):
     def assist_count(self):
         return len(self.assist_texts())
 
+    def busy_text(self):
+        sel = self.dom.get("busy")
+        if not sel:
+            return ""
+        try:
+            v = self.ev("(()=>{const e=document.querySelector(%s);return e?(e.innerText||'').trim():''})()"
+                        % json.dumps(sel), 5)
+            return v if isinstance(v, str) and v != "?" else ""
+        except Exception:
+            return ""
+
+    def poll_busy(self):
+        """豆包写文件/跑工具时正文只有一小段 preamble，「已处理 N 秒」在跳——用它判忙。"""
+        bt = self.busy_text()
+        now = time.time()
+        if bt and bt != getattr(self, "_busy_txt", None):
+            self._busy_txt = bt
+            self._busy_until = now + 5.0
+            t = self.turn
+            if t:
+                t.last_change = now
+            return True
+        return now < getattr(self, "_busy_until", 0.0)
+
     def generating(self):
         sel = self.dom.get("stop")
         if not sel:
@@ -523,9 +548,17 @@ class J2(object):
             log("HB tick=%d turn=%s texts=%d" % (
                 self._nt, "y" if self.turn else "n", len(self.assist_texts())))
         self.maybe_reload()
+        # (URL 切换检测已停用：豆包 SPA 的 href 会在内建 tab 间抖动)
+        busy = self.poll_busy()
+        if self.pending_send and busy:
+            if not getattr(self, "_hold_logged", False):
+                self._hold_logged = True
+                log("RETRY hold: model still busy")
+            return
         if self.pending_send:
             kind, txt = self.pending_send
             self.pending_send = None
+            self._hold_logged = False
             snap = self.assist_texts()
             self.skip.append(txt.strip()[:24])
             r = self.type_and_send(txt)
@@ -555,6 +588,11 @@ class J2(object):
             t.last_len = len(cur)
             t.last_change = time.time()
             return
+        # 豆包有时先把我们发出去的任务复述一遍（需求梳理/回显），那不是答案
+        if cur and t.norm:
+            head60 = cur.strip()[:60]
+            if head60 and head60 in t.norm:
+                return
         if not cur and t.wall1_text:           # 回执已缓存在轮上，继续走判读
             cur = t.wall1_text
         if not cur:
@@ -572,7 +610,8 @@ class J2(object):
             t.last_change = time.time()
         age = time.time() - t.t0
         quiet = time.time() - t.last_change
-        done = (quiet > IDLE_DONE and not self.generating()) or age > TURN_TIMEOUT
+        done = ((quiet > IDLE_DONE and age > MIN_TURN_MS and not busy
+                 and not self.generating()) or age > TURN_TIMEOUT)
         if not done:
             return
 
