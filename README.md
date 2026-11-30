@@ -90,6 +90,8 @@ wall1 的回执是**固定文案**，重复被拦时内容指纹不变 → 守�
 
 ## 别人怎么用（三步）
 
+> 本仓库已设为**私有**：只有仓库所有者与受邀协作者能看、能下载。要让别人拿到，去 Settings → Collaborators 邀请他的 GitHub 账号，或把打包好的 zip 单独发给他。
+
 **前置**：Windows + 豆包桌面版已安装 + Python 3.9 以上（安装时勾上 *Add Python to PATH*）。
 
 1. 打开仓库页 → 绿色 **Code** 按钮 → **Download ZIP**（或 `git clone https://github.com/1404531344/doubao-jail-v2.git`）；
