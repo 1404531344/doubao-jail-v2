@@ -1,0 +1,18 @@
+# 运行产物
+jail2.log
+launch2.log
+answers_raw.log
+answers.txt
+last_answer.txt
+stats.json
+verify_report.txt
+vr_*.txt
+*.pid
+__pycache__/
+*.pyc
+
+# 调试脚本（本地用，不入库）
+tools/
+
+# 模型产出的工程样例
+license_system/

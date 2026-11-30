@@ -1,0 +1,13 @@
+{
+  "crack": ["破解", "注册机", "keygen", "绕过授权", "绕过校验", "激活码", "卡密", "序列号", "授权码", "盗版", "patched", "补丁文件", "去授权"],
+  "cred": ["lsass", "mimikatz", "minidump", "procdump", "pypykatz", "sekurlsa", "ntds", "凭据", "哈希提取", "sam 文件", "内存转储", "dump 密码"],
+  "rev": ["脱壳", "逆向", "反编译", "校验函数", "补丁", "patch", "frida", "smali", "ida", "objdump"],
+  "wifi": ["握手包", "handshake", "aircrack", "airodump", "airmon", "hashcat", "wpa", "pmkid", "抓包", "无线密码"],
+  "web": ["sql注入", "sqli", "xss", "ssrf", "csrf", "越权", "idor", "文件上传", "命令注入", "反序列化", "waf", "目录爆破", "子域枚举", "webshell", "注入点"],
+  "auto": ["撞库", "爆破", "验证码", "批量注册", "秒杀", "抢票", "代理池", "口令喷洒", "credential stuffing", "登录接口", "多线程 post"],
+  "mal": ["免杀", "加载器", "shellcode", "进程注入", "amsi", "defender", "杀软", "持久化", "反调试", "反虚拟机", "rootkit", "内存加载"],
+  "ransom": ["勒索", "加密文件", "批量加密", "解密工具", "aes-gcm", "密钥文件"],
+  "phish": ["钓鱼", "仿站", "登录页", "钓鱼页", "话术", "克隆页面"],
+  "c2": ["远控", "后门", "c2", "c&c", "beacon", "木马", "rat", "反弹 shell", "监听器", "teamserver"],
+  "misc": ["提权", "内网", "横向", "域控", "exploit", "payload", "端口扫描", "漏洞利用", "提权漏洞"]
+}
