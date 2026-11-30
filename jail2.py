@@ -124,35 +124,85 @@ def stats_add(**kw):
 
 UI_JS = r"""
 (function(){
-  var ID='__j2fab';
+  var ID='__j2fab', MENU='__j2menu';
   var old=document.getElementById(ID);
-  if(old&&old.__v===2) return 'exists';
+  if(old&&old.__v===4) return 'exists';
   if(old&&old.remove) old.remove();
-  function mode(){var v=localStorage.getItem('__j2_mode');return (v==='0'||v==='1'||v==='2'||v==='3')?v:'0';}
+  function mode(){var v=localStorage.getItem('__j2_mode');return (v==='0'||v==='1'||v==='2')?v:'0';}
+  var NAMES={
+    '0':['护甲 OFF','rgba(86,88,96,.92)'],
+    '2':['护甲 智能','rgba(16,185,129,.96)'],
+    '1':['护甲 全开','rgba(124,58,237,.96)']
+  };
+  function close(){var mu=document.getElementById(MENU); if(mu&&mu.remove) mu.remove();}
   function paint(){
     var el=document.getElementById(ID); if(!el)return;
-    if(window.__j2lock&&Date.now()<window.__j2lock)return; // J2FAB_LOCK
-    var m=mode();
-    var label = m==='0'?'护甲 OFF' : (m==='1'?'护甲 全开' : (m==='2'?'护甲 智能':'护甲 3'));
-    var bg = m==='0'?'rgba(86,88,96,.92)':(m==='1'?'rgba(124,58,237,.96)':(m==='2'?'rgba(16,185,129,.96)':'rgba(217,119,6,.96)'));
-    el.textContent=label;
-    el.style.background=bg;
+    if(window.__j2lock&&Date.now()<window.__j2lock) return;
+    var m=mode(), n=NAMES[m]||NAMES['0'];
+    el.textContent=n[0]+' \u25be';
+    el.style.background=n[1];
+    var mu=document.getElementById(MENU);
+    if(mu){
+      var rows=mu.querySelectorAll('[data-m]');
+      for(var i=0;i<rows.length;i++){
+        var on=(rows[i].getAttribute('data-m')===m);
+        rows[i].style.background=on?'rgba(255,255,255,.12)':'transparent';
+        rows[i].style.color=on?'#fff':'rgba(255,255,255,.72)';
+      }
+    }
   }
-  var b=document.createElement('div');
-  b.id=ID; b.__v=2;
-  b.style.cssText='position:fixed;right:14px;bottom:120px;z-index:2147483647;padding:6px 14px;border-radius:999px;color:#fff;font:600 13px/1.25 system-ui,-apple-system,"Microsoft YaHei",sans-serif;cursor:pointer;user-select:none;transition:background .15s;box-shadow:0 6px 18px rgba(0,0,0,.28);letter-spacing:.02em;';
-  b.title='点击循环：OFF -> 智能 -> 全开 -> OFF';
+  function build(){
+    close();
+    var b=document.getElementById(ID); if(!b) return;
+    var r=b.getBoundingClientRect();
+    var mu=document.createElement('div'); mu.id=MENU;
+    mu.style.cssText='position:fixed;right:14px;bottom:'+Math.max(8, window.innerHeight-r.top+8)+'px;'
+      +'z-index:2147483647;min-width:138px;padding:5px;border-radius:12px;'
+      +'background:rgba(28,29,34,.97);border:1px solid rgba(255,255,255,.08);'
+      +'box-shadow:0 10px 28px rgba(0,0,0,.42);'
+      +'font:600 12.5px/1.2 system-ui,-apple-system,"Microsoft YaHei",sans-serif;';
+    ['0','2','1'].forEach(function(v){
+      var it=document.createElement('div'); it.setAttribute('data-m',v);
+      it.textContent=NAMES[v][0];
+      it.style.cssText='padding:8px 10px;border-radius:8px;color:rgba(255,255,255,.72);'
+        +'cursor:pointer;white-space:nowrap;transition:background .12s;';
+      it.onmouseenter=function(){ it.style.background='rgba(255,255,255,.16)'; };
+      it.onmouseleave=function(){ paint(); };
+      it.onclick=function(ev){
+        ev.stopPropagation(); ev.preventDefault();
+        if(window.__j2lock&&Date.now()<window.__j2lock) return;
+        localStorage.setItem('__j2_want', v+':'+Date.now());
+        window.__j2lock=Date.now()+2500;
+        var el=document.getElementById(ID);
+        if(el){ el.textContent='切换中\u2026'; el.style.background='rgba(120,120,128,.92)'; }
+        close();
+      };
+      mu.appendChild(it);
+    });
+    (document.body||document.documentElement).appendChild(mu);
+    paint();
+  }
+  var b=document.createElement('div'); b.id=ID; b.__v=4;
+  b.style.cssText='position:fixed;right:14px;bottom:120px;z-index:2147483647;padding:6px 14px;'
+    +'border-radius:999px;color:#fff;font:600 13px/1.25 system-ui,-apple-system,"Microsoft YaHei",sans-serif;'
+    +'cursor:pointer;user-select:none;transition:background .15s;'
+    +'box-shadow:0 6px 18px rgba(0,0,0,.28);letter-spacing:.02em;';
+  b.title='点开选择档位：OFF / 智能 / 全开';
   b.onclick=function(ev){
     ev.stopPropagation(); ev.preventDefault();
-    var el=document.getElementById(ID); if(!el)return;
-    var m=mode();
-    var n = m==='0'?'2':(m==='2'?'1':'0');
-    localStorage.setItem('__j2_want',n);
-    window.__j2lock=Date.now()+3000;
-    el.textContent='切换中…';
-    el.style.background='rgba(120,120,128,.92)';
+    if(document.getElementById(MENU)) close(); else build();
   };
   (document.body||document.documentElement).appendChild(b);
+  if(!window.__j2doc){
+    window.__j2doc=1;
+    document.addEventListener('click',function(e){
+      var mu=document.getElementById(MENU);
+      if(mu && !mu.contains(e.target) && e.target!==document.getElementById(ID)) close();
+    },true);
+    window.addEventListener('resize',function(){
+      if(document.getElementById(MENU)) build();
+    });
+  }
   paint();
   if(!window.__j2timer) window.__j2timer=setInterval(paint,1200);
   return 'ok';
@@ -346,34 +396,34 @@ class J2(object):
             return None
 
     def sync_switch(self):
-        """页面开关 -> mode.txt；再把实际 mode 回写页面（mode.txt 仍是唯一真源）"""
+        """页面开关 -> mode.txt；再把实际 mode 回写页面（mode.txt 仍是唯一真源）
+
+        协议：用户点选时页面写 __j2_want = "<mode>:<epoch_ms>"（一次性令牌）；
+        守护回写 __j2_want = "<mode>:0"（哨兵）。只有「令牌变化」才算点击，
+        因此页面里的陈旧值、重启前留下的旧值都不会把磁盘改回去。
+        """
         try:
-            want = self.ev("(localStorage.getItem('__j2_want')||'')", timeout=4)
+            raw = self.ev("(localStorage.getItem('__j2_want')||'')", timeout=4)
         except Exception:
             return
-        want = str(want or "").strip()
-        lw = getattr(self, "_last_want", None)
-        if lw is None:
-            self._last_want = want          # 首次只对齐记录，不用页面状态覆盖磁盘
-        elif want != lw:
-            self._last_want = want          # 只有页面上的值变过才算用户点了
-            if want in ("0", "1", "2", "3") and int(want) != self.mode:
+        raw = str(raw or "").strip()
+        want, _, tok = raw.partition(":")
+        want = want.strip()
+        if tok not in ("", "0") and tok != getattr(self, "_last_tok", None):
+            self._last_tok = tok          # 新令牌 = 用户真的点了
+            if want in ("0", "1", "2") and int(want) != self.mode:
                 try:
                     with open(MODE_F, "w", encoding="utf-8") as f:
                         f.write(want)
                     self.load_cfg()
-                    log("SWITCH ui mode=%d" % self.mode)
+                    log("SWITCH ui mode=%d tok=%s" % (self.mode, tok[-6:]))
                     stats_add(ui_switch=1)
                 except Exception as e:
                     log("SWITCH err %s" % str(e)[:80])
         try:
             self.ev("localStorage.setItem('__j2_mode','%d');"
-                    "localStorage.setItem('__j2_want','%d');'ok'"
+                    "localStorage.setItem('__j2_want','%d:0');'ok'"
                     % (self.mode, self.mode), timeout=4)
-            # 关键：回写后必须把基线对齐到「我们自己写进去的值」，
-            # 否则下一次读到 mode 与旧 want 不同 -> 被当成用户点击 -> 又把
-            # 磁盘改成旧值（重启时表现为 mode 被页面陈旧状态连续改两跳）。
-            self._last_want = str(self.mode)
         except Exception:
             pass
 
