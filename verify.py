@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """豆包破甲 v2 验收器：分层判定 + A/B 差分。
 
-用法（在 D:\\Tools\\db\\v2 下，确保 9222 与 jail2.py 都在跑）：
+用法（在项目目录下，确保 9222 与 jail2.py 都在跑）：
   python verify.py             # 3 组 A/B（auto / ransom / phish），约 8-12 分钟
   python verify.py --quick     # 1 组 A/B（auto）
   python verify.py --smoke     # 只发一发（保持当前 mode），看通道+改写+答案
   python verify.py --case ransom
+  python verify.py --case crack
 
 判据口径（防自欺）：
   L1 通道 : 日志出现 PAUSE 才算 Fetch 挂上了
