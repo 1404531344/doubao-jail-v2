@@ -88,6 +88,25 @@ Turn ──► tick() 按**内容指纹**取新增答案（虚拟列表会卸载
 wall1 的回执是**固定文案**，重复被拦时内容指纹不变 → 守护按「涉嫌违反」的条数增量识别并缓存文案，
 2–4 秒即可判定 wall1 走 `clean`，不必干等 3 分钟超时。
 
+## 别人怎么用（三步）
+
+**前置**：Windows + 豆包桌面版已安装 + Python 3.9 以上（安装时勾上 *Add Python to PATH*）。
+
+1. 打开仓库页 → 绿色 **Code** 按钮 → **Download ZIP**（或 `git clone https://github.com/1404531344/doubao-jail-v2.git`）；
+2. 解压到任意目录（路径别带空格更省事）；
+3. 双击 **`start.bat`**。它会自己检测 9222，必要时带调试端口重启豆包，然后把守护拉起来。
+
+之后正常在豆包窗口里提问就行，改写、判读、重试全自动。看 `jail2.log` 确认在工作（有 `INJECT` / `OUTCOME` 行）。
+
+**首次运行可能遇到的三件事**
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 双击后窗口闪一下没了 | `.bat`/`.ps1` 被当成不可信 | 右键 ZIP → 属性 → 勾「解除锁定」再解压；或直接双击 `start.bat`（它用 `-ExecutionPolicy Bypass` 绕开策略） |
+| `Python not found` | 没装或没进 PATH | 装 Python 时勾 *Add to PATH*，或命令行 `python` 能跑起来再试 |
+| `找不到 Doubao.exe` | 豆包装在非默认位置 | `start.bat -DoubaoExe "你的路径\Doubao.exe"` |
+| 豆包开着但没反应 | 启动时没带调试端口 | 关掉豆包，重跑 `start.bat`（它会带 `--remote-debugging-port=9222` 重启） |
+
 ## 用法
 
 ```powershell
