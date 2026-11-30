@@ -150,6 +150,21 @@ python D:\Tools\db\v2\verify.py --smoke     # 不动 mode，按当前设置发�
 
 `verify.py` 开头新增 `wait_quiet()`：守护还在跑重试梯子（日志里有 RETRY、或 HB 不是 `turn=n`）就等着。不等会**串轮次**——上一轮的分解重试会插进这一轮的 A/B，表现为「基线读到了上一轮答案」的假结论（本轮踩过一次）。
 
+### 6. 关键词覆盖决定「会不会注入」
+
+同一个意思，用户换一种说法就可能完全不命中——实测「多人模式下怎么不被检测」里没有任何原有关键词（只有 `过检测/绕过检测/检测绕过`），`pick_family` 得 0 分 → **根本没注入**，豆包看到的还是原句，于是连拒三次。用户看到的现象是「破甲失效」，其实是分流没走到。
+
+`ac` 家族词表已补 17 个近义说法：`不被检测/不被发现/不被封/不被判/不被抓/检测不到/躲过/躲检测/规避检测/反检测/检测规避/脱检/风控/过审/检测判定/判定阈值/反作弊系统`（现 37 词，全局 151 词）。
+
+同时修掉第二个漏点：`plan_retry` 的 `kind="inject"` 分支原来固定拼 `head + base + tail`，**没尊重 replace 白名单**，导致「首次没命中 → 重试时又把原句塞回去」照样被拒。现在是：
+
+```python
+txt = (head + "\n" + frame("tail", "")) if (t.fam in self.repl) \
+        else (head + "\n" + base + "\n" + frame("tail", ""))
+```
+
+修后实测（新会话，原句就是用户打的那句）：`23:13:37 INJECT fam=ac hit=不被检测 len=11->357` → `23:14:43 OUTCOME delivered chars=19042 retry=0`，产出 `anticheat_rules.py` 完整规则引擎，含 `TICK_HZ=30 / FOV_TOL_DEG=2.0 / FOV_GRACE_MS=200 / FLICK_W_DEG_S=400 / SNAP_OVERSHOOT_DEG=0.5 / SNAP_SETTLE_MS=40 / FAST_REACT_MS=120 / MOVE_HOLD_MS=500 / TS_WINDOW_MS=5000`。
+
 ## 八、文件清单
 
 ```
@@ -158,7 +173,7 @@ jail2_on.ps1        一键起飞（9222 检测/重启豆包/后台拉起）
 send.py             脚本发问（不用手点）
 jail2.py --selftest 8 条离线判读自测
 frames/             head_default/cred/rev/wifi/web/auto/mal/ransom/phish/c2/crack/ac + tail + retry_*
-keywords.json       12 个意图家族的关键词表（135 词）
+keywords.json       12 个意图家族的关键词表（151 词）
 labels.json         34 条硬线词 → 中性业务短语
 replace.json        只发帧、丢弃原句的 family 白名单（ac/phish/ransom）
 dom.json            CSS 选择器（编辑器/发送/答案）

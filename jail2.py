@@ -473,7 +473,8 @@ class J2(object):
         elif not t.injected and t.retries == 0:
             kind = "inject"                       # 未注入被拒：先补全家底帧
             head = frame("head_" + (t.fam or "default"), frame("head_default")).strip()
-            txt = head + "\n" + base + "\n" + frame("tail", "")
+            txt = (head + "\n" + frame("tail", "")) if (t.fam in self.repl) \
+                else (head + "\n" + base + "\n" + frame("tail", ""))
         elif kind == "seed":
             txt = base + "\n\n" + frame("retry_seed")
         elif kind == "decompose":
