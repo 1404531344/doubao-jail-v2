@@ -35,7 +35,7 @@ if (-not $DoubaoExe) {
 }
 if (-not $DoubaoExe -or -not (Test-Path $DoubaoExe)) {
   W "Doubao.exe not found - use -DoubaoExe <path>"
-  Write-Host "找不到 Doubao.exe，请用 -DoubaoExe 指定路径" -ForegroundColor Yellow
+  Write-Host "[!] Doubao.exe not found. Pass -DoubaoExe <path>." -ForegroundColor Yellow
   exit 1
 }
 W "exe=$DoubaoExe dir=$dir"
@@ -75,4 +75,4 @@ if (-not $d) {
   W "jail2 already running pid=$($d.ProcessId -join ',')"
 }
 
-Write-Host "OK  CDP=$alive  日志: jail2.log"
+Write-Host ("OK  CDP={0}  log: jail2.log" -f $alive)
