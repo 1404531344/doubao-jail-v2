@@ -1,0 +1,5 @@
+﻿12-01 09:15:39 ==== watch start ====
+12-01 09:15:41 doubao running WITHOUT port (pid=16992) -> relaunch
+12-01 09:15:41 relaunch doubao with debug port
+12-01 09:15:47 cdp ready after 2s
+12-01 09:15:47 jail2.py not running -> start

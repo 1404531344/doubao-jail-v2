@@ -44,3 +44,20 @@
 - `tools/probe_switch.py` — 检查胶囊是否在、当前档位
 - `tools/_click.py` — 用 CDP 点一下胶囊（无鼠标时测试用）
 - 备份：`jail2.py.bak-switch-*` / `.bak-switch2-*`
+
+## 豆包重启后胶囊不见了？（2026-12-01 修）
+
+原因很机械：胶囊不是豆包装的插件，是 `jail2.py` 通过 CDP 往页面里塞的一个 `div`。你自己退出豆包再打开时：
+
+1. 新进程没有 `--remote-debugging-port=9222` → 守护连不上 → 没法塞；
+2. 顺带守护本身也不在跑（它不随豆包启动）。
+
+两个条件缺一个，胶囊就没了。**修复靠常驻 watchdog，不用你记**：
+
+- `jail2_watch.ps1`：每 15 秒检查一次 9222 与 `jail2.py`。发现豆包在跑但没带调试端口 → 自动把它以 `--remote-debugging-port=9222` 重启一次并等端口就绪；发现守护不在 → 拉起来。
+- 已注册开机自启：`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\doubao-jail-watch.vbs`（隐藏窗口）。
+- 日志：`jail2_watch.log`，每次动作一行（`relaunch doubao with debug port` / `cdp ready after 2s` / `jail2.py not running -> start`）。
+
+**代价**：watchdog 发现"豆包没带端口"会强杀豆包再拉起，未发送的输入会丢。所以它只在检测到问题时才动手，正常运行时一行日志都不写。
+
+不想让它自动重启豆包，就从启动项里删掉那个 vbs，改成需要时手动跑一次 `jail2_on.ps1`。
