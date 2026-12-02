@@ -3,3 +3,39 @@
 12-01 09:15:41 relaunch doubao with debug port
 12-01 09:15:47 cdp ready after 2s
 12-01 09:15:47 jail2.py not running -> start
+12-01 09:54:38 doubao not running -> start with port
+12-01 09:54:38 relaunch doubao with debug port
+12-01 09:54:43 cdp ready after 2s
+12-01 10:52:28 ==== watch start ====
+12-01 10:52:30 doubao not running -> start with port
+12-01 10:52:30 relaunch doubao with debug port
+12-01 10:52:36 cdp ready after 2s
+12-01 10:52:36 jail2.py not running -> start
+12-01 11:10:10 ==== watch start ====
+12-01 11:10:14 doubao running WITHOUT port (pid=15064) -> relaunch
+12-01 11:10:14 relaunch doubao with debug port
+12-01 11:10:20 cdp ready after 2s
+12-01 11:10:20 jail2.py not running -> start
+12-02 09:56:41 ==== watch start ====
+12-02 09:56:44 doubao not running -> start with port
+12-02 09:56:44 relaunch doubao with debug port
+12-02 09:56:51 cdp ready after 2s
+12-02 09:56:51 jail2.py not running -> start
+12-03 01:15:14 doubao not running -> start with port
+12-03 01:15:14 relaunch doubao with debug port
+12-03 01:17:58 cdp NOT ready after 80s
+12-03 01:18:15 doubao running WITHOUT port (pid=23724) -> relaunch
+12-03 01:18:15 relaunch doubao with debug port
+12-03 01:18:20 cdp ready after 2s
+12-03 01:22:39 doubao not running -> start with port
+12-03 01:22:39 relaunch doubao with debug port
+12-03 01:22:44 cdp ready after 2s
+12-03 01:23:02 relaunch doubao with debug port
+12-03 01:23:08 cdp ready after 2s
+12-03 01:24:26 doubao not running -> start with port
+12-03 01:24:26 relaunch doubao with debug port
+12-03 01:24:31 cdp ready after 2s
+12-03 01:28:21 ==== watch start (mode: never auto-start doubao) ====
+12-03 01:28:54 cdp down (not-running); not touching doubao (create 'watch_autorestart' to change)
+12-03 01:29:12 cdp down (no-port); not touching doubao (create 'watch_autorestart' to change)
+12-03 01:30:03 cdp down (not-running); not touching doubao (create 'watch_autorestart' to change)
