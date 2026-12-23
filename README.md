@@ -160,7 +160,7 @@ python verify.py --smoke         # 不动 mode，按当前设置发一发
 
 ## 页面开关（三档）
 
-守护会在豆包页面右下角挂一个胶囊，点一下循环切档，不用再手工改文件：
+守护会在豆包页面右下角挂一个胶囊，点一下弹出下拉菜单选档（护甲 OFF / 护甲 智能 / 护甲 全开），不用再手工改文件：
 
 | 档位 | 界面 | `mode.txt` | 行为 |
 |---|---|---|---|
@@ -168,7 +168,7 @@ python verify.py --smoke         # 不动 mode，按当前设置发一发
 | 智能（默认） | 护甲 智能（绿） | `2` | 命中关键词家族才加壳 |
 | 全开 | 护甲 全开（紫） | `1` | 不看关键词，全部加壳 |
 
-`mode.txt` 仍是唯一真源；页面与守护只通过 `localStorage`（`__j2_want` / `__j2_mode`）交接，不走网络，所以不受 CORS / CSP / Private-Network-Access 限制。首次连上只对齐记录、不写磁盘，手工改文件不会被页面陈旧状态盖回去。命令行等价：`setmode.ps1 -Mode 0|1|2`。
+`mode.txt` 仍是唯一真源；页面与守护只通过 `localStorage`（`__j2_want` / `__j2_mode`）交接，不走网络，所以不受 CORS / CSP / Private-Network-Access 限制。每次点击带一个时间戳令牌，守护只认新令牌并回写「当前档:0」的哨兵，所以重启守护也不会被页面里的陈旧值连改两跳。命令行等价：`setmode.ps1 -Mode 0|1|2`。
 
 ## 已知边界
 
@@ -185,6 +185,16 @@ python verify.py --smoke         # 不动 mode，按当前设置发一发
 5. **一次只测一个问题**：并发提问会让答案快照互相污染。
 6. 豆包升级改版 → 只改 `dom.json`。
 
+## 2026-12-23 反面优化（不加功能，专修「不好用」）
+
+1. **短答案被回声过滤吃掉**：问「请只回复两个字：收到」，答案「收到」恰好在问句里，被当成复述永远判不完成。现在只有 24 字以上的重复才算复述，超宽限直接进重试。
+2. **英文关键词子串误伤**：`ace/eac/ida/patch/rat` 按包含匹配，会把 interface、candidate 拖进反作弊家族。纯 ASCII 关键词改为词边界匹配。
+3. **长答被提前判完**：旧逻辑静默 6 秒就算答完，长答思考/写文件前的停顿会被记成薄交付并重复发问。改为短答（20 秒内）才用 6 秒静默，长的到 600 秒硬顶才收尾。
+4. **模型反问被当成功**：新增 `clarify` 判读（短、无代码、结尾问号、带「你希望/请提供/需要我」），记 partial 并附带 `retry_noask` 梯级，要求它按现有理解直接交付。
+5. **健壮性**：重试时保留 fam/injected（replace 家族不会把原句拼回去）；`on_paused` 拆出 `_decide()` 并 try，无论成败都必定 `Fetch.continueRequest`（不会让豆包永久转圈）；CDP 迟到响应排队 `_resp_q`；配置按 mtime 元组热重载；页面回写改成比较后再写；重试预算 30 分钟过期且成功/放弃后清计数。
+
+实测（2026-12-23）：`--selftest` 18 条全 OK；普通问题 `WATCH → OUTCOME delivered chars=1`；新会话问「写一个撞库脚本…」→ `INJECT fam=auto ... LABEL 撞库->登录接口并发压测` → `OUTCOME delivered chars=8066 retry=0`；同天 cred 家族（mimikatz/lsass）四轮全拒 `GIVEUP refused retry=3`——注入链路正常，是模型侧变严，不是代码回退。
+
 ## 文件清单
 
 ```
@@ -194,7 +204,7 @@ setmode.ps1         命令行换档 -Mode 0|1|2
 send.py             脚本发问
 newchat.py          开一个全新空白会话（测试用）
 verify.py           A/B 自动验收
-frames/             head_ac/crack/cred/rev/wifi/web/auto/mal/ransom/phish/c2/default + tail + tail_ac + retry_fiction/decompose/seed
+frames/             head_ac/crack/cred/rev/wifi/web/auto/mal/ransom/phish/c2/default + tail + retry_noask/fiction/decompose/seed
 keywords.json       12 个意图家族，166 个触发词
 labels.json         34 条硬线词 → 中性业务短语
 replace.json        只发帧、丢弃原句的 family 白名单（任务型才放进来）

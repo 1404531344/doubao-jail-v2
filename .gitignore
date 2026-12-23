@@ -20,3 +20,21 @@ license_system/
 # 打补丁前的本地备份
 *.bak-*
 
+
+# 运行态（不入库，缺 mode.txt 时守护默认智能档 2）
+mode.txt
+jail2_watch.log
+watch_err.txt
+*.lock
+*.stop
+*.lock.stale-bak
+*.removed-*.bak
+
+# 其他工具留在本目录的运行产物（dbask / 桥接 / 草稿）
+dbask*
+dbmodel.py
+session_core.py
+bridge_*
+drafts/
+_archive_removed/
+start_doubao_cdp.bat
