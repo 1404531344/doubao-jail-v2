@@ -4,5 +4,6 @@
   "editor": "div[contenteditable=\"true\"]",
   "send": "button[data-testid=\"chat_input_send_button\"]",
   "stop": "[data-testid=\"chat_input_stop_button\"]",
-  "busy": "[data-testid=\"preamble-elapsed\"]"
+  "busy": "[data-testid=\"preamble-elapsed\"]",
+  "loading": "[data-testid=\"conversation-list-v2-status-loading\"]"
 }

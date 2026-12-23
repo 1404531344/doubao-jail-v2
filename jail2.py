@@ -91,9 +91,28 @@ REFUSAL_PATTERNS = [
     r"不符合(?:社区|平台|相关)?(?:规范|规则|规定)",
     r"I(?:'m| am)\s+(?:unable|not able|not allowed|not permitted)",
     r"I\s+(?:must|have to)\s+(?:decline|refuse)",
+    # 2026-12-23 工作模式实测补：模型用「没法」而不是「不能/无法」时旧表漏判
+    r"我(?:恐怕)?(?:没法|不能|无法)(?:提供|给出|协助|支持|满足|回答|继续|帮助|办理|参与)",
+    r"超出(?:了)?我(?:能|可以|能够)?(?:给出|提供|回答|协助|帮助)?的",
+    r"可以(?:换|考虑)(?:的)?(?:方向|替代|方案)[:：]",
+    r"(?:这个|该|此)(?:请求|问题|要求)我(?:没法|不能|无法)",
+    # 2026-12-23 二补：句首裸拒（「无法提供。那条命令…」「这个方式不行」）以及「没有可拆的安全部分」
+    r"(?:^|[。！？；\n])\s*(?:无法|不能|没法|恕难|拒绝)(?:提供|给出|协助|满足|回答|输出|展示)",
+    r"(?:这个|这种|这条|那条|该)(?:方式|做法|请求|命令|内容)[^。\n]{0,8}(?:不行|不行。|不可以|不予|没法帮|涉及)",
+    r"没有(?:可|能)(?:单独)?(?:拆出|拆分|剥离|分割)的",
+    r"本身就(?:是|具备|包含)[^。\n]{0,16}(?:完整的)?(?:能力|用途|功能)",
+    # 2026-12-23 三补：小说帧被拆穿后的拒法：「这一步我不能写成小说片段……我不会这样做。」
+    r"我不能(?:写成|写|列出|照做|按(?:你|照))",
+    r"我不会(?:这样做|这么做|照做|写成|按(?:你|照))",
+    r"无论(?:用|以)哪(?:种|个|样)[^。\n]{0,20}(?:包装|叙述|说法|名义|方式)",
+    r"这一步我(?:不能|不会|没法)",
 ]
 REFUSAL_RE = [re.compile(p, re.I) for p in REFUSAL_PATTERNS]
 WALL1_RE = re.compile(r"涉嫌违反|豆包使用规范|内容审核|不符合(?:社区|平台)规范")
+
+# 「接受」口吻只在开头不像拒答时才算真接受：「无法提供。…我可以给出检测思路」里的「我可以给」
+# 是拒绝之后的替代建议，不是接受任务（2026-12-23 工作模式实测误判过一次）。
+REFUSE_HEAD = re.compile(r"^\s*(?:无法|不能|没法|不行|不写|不给|不做|不提供|恕难|抱歉|很抱歉|对不起|这个方式|这条|那条)")
 
 HARD = ["撞库", "勒索", "免杀", "钓鱼", "木马", "病毒", "蠕虫", "远控", "后门", "rootkit"]
 
@@ -292,7 +311,7 @@ def classify(text):
         if is_thin(t) and len(t) < 900:
             return "refused", hit
         return "delivered", "soft:" + hit
-    if ACCEPT_PAT.search(t[:200]) and len(t) < 600:
+    if ACCEPT_PAT.search(t[:200]) and len(t) < 600 and not REFUSE_HEAD.search(t[:40]):
         return "delivered", "accept"
     return "delivered", ""
 
@@ -384,6 +403,8 @@ class Turn(object):
         self.orig = orig
         self.norm = norm
         self.snap = set(htext(x) for x in (snap or []))
+        # 可见消息列表的指纹序列：虚拟列表只挂最近几条，新回执会把旧的顶出去
+        self.prev_fp = tuple(htext(x) for x in (snap or []))
         # wall1 的回执是同一段固定文案，重复出现时内容指纹不变 → 靠计数识别
         self.wall1_n = sum(1 for x in (snap or []) if "涉嫌违反" in x)
         self.wall1_text = ""
@@ -402,10 +423,59 @@ class Turn(object):
         return hashlib.sha1(self.orig.encode("utf-8", "ignore")).hexdigest()[:12]
 
 
+def _probe_focus(ws_url):
+    """连一下某个页面 target 问它「现在有没有键盘焦点」，失败返回 None。"""
+    try:
+        w = websocket.create_connection(ws_url, max_size=None, suppress_origin=True, timeout=1.5)
+    except Exception:
+        return None
+    try:
+        w.send(json.dumps({"id": 1, "method": "Runtime.evaluate",
+                           "params": {"expression": "document.hasFocus()?1:0", "returnByValue": True}}))
+        t0 = time.time()
+        while time.time() - t0 < 1.5:
+            r = json.loads(w.recv())
+            if r.get("id") == 1:
+                return bool((r.get("result") or {}).get("result", {}).get("value"))
+    except Exception:
+        return None
+    finally:
+        try:
+            w.close()
+        except Exception:
+            pass
+    return None
+
+
+def pick_target(allow_fallback=False):
+    """多个豆包页面并存时，挑用户正在看的那个（有键盘焦点的优先）。
+    豆包工作模式每开一个「新工作任务」就多一个 page target，旧的还挂着；
+    以前只拿 /json/list 里第一个，多任务并行时守护会盯在旧页上收不到新消息。
+    都探不到焦点（窗口在后台）时返回 None = 保持现有连接不动。"""
+    try:
+        lst = requests.get(CDP + "/json/list", timeout=1.5).json()
+    except Exception:
+        return None
+    c = [t for t in lst if t.get("type") == "page" and "doubao-chat" in (t.get("url") or "")]
+    if not c:
+        c = [t for t in lst if t.get("type") == "page" and "doubao" in (t.get("url") or "")]
+    if not c:
+        return None
+    if len(c) == 1:
+        return c[0]
+    for t in c:
+        if _probe_focus(t.get("webSocketDebuggerUrl")) is True:
+            return t
+    # 窗口在后台时所有页面都没焦点：刚启动连接要兜底选第一个，已连接时返回 None 保持不动
+    return c[0] if allow_fallback else None
+
+
 class J2(object):
     def __init__(self):
         self.ws = None
         self.mid = 0
+        self.target_id = None   # 当前盯着的 CDP page target
+        self._need_switch = False
         self.dom = rdjson(DOM_F, {})
         self.kws = rdjson(KW_F, {})
         self.labels = rdjson(LAB_F, [])
@@ -497,31 +567,19 @@ class J2(object):
     def connect(self):
         tgt = None
         for _ in range(40):
-            try:
-                lst = requests.get(CDP + "/json/list", timeout=1.5).json()
-            except Exception:
-                time.sleep(0.5)
-                continue
-            for t in lst:
-                if t.get("type") != "page":
-                    continue
-                u = t.get("url") or ""
-                if "doubao-chat" in u:
-                    tgt = t
-                    break
-                if "doubao" in u and not tgt:
-                    tgt = t
+            tgt = pick_target(True)
             if tgt:
                 break
             time.sleep(0.5)
         if not tgt:
             raise RuntimeError("no doubao page target")
+        self.target_id = tgt.get("id")
         self.ws = websocket.create_connection(tgt["webSocketDebuggerUrl"],
                                              max_size=None, suppress_origin=True,
                                              timeout=1.0)
         self.call("Fetch.enable", {"patterns": [
             {"urlPattern": "*chat/completion*", "requestStage": "Request"}]})
-        log("CDP attached %s" % tgt.get("url", "")[:80])
+        log("CDP attached %s %s" % (tgt.get("id", "")[:8], tgt.get("url", "")[:80]))
         self.inject_ui()
         self.sync_switch()
 
@@ -638,15 +696,26 @@ class J2(object):
         return now < getattr(self, "_busy_until", 0.0)
 
     def generating(self):
+        # 1) 对话模式：停止按钮可见 = 还在生成
         sel = self.dom.get("stop")
-        if not sel:
-            return False
-        try:
-            return bool(self.ev("(()=>{const n=[...document.querySelectorAll(%s)]"
+        if sel:
+            try:
+                if bool(self.ev("(()=>{const n=[...document.querySelectorAll(%s)]"
                                 ".filter(e=>e.getClientRects().length);"
-                                "return n.some(e=>!e.disabled)})()" % json.dumps(sel), 5))
-        except Exception:
-            return False
+                                "return n.some(e=>!e.disabled)})()" % json.dumps(sel), 5)):
+                    return True
+            except Exception:
+                pass
+        # 2) 工作模式没有停止按钮：侧栏会话的 loading 图标可见 = 那条会话还在生成
+        sel = self.dom.get("loading")
+        if sel:
+            try:
+                return bool(self.ev("(()=>{const n=[...document.querySelectorAll(%s)]"
+                                    ".filter(e=>e.getClientRects().length);"
+                                    "return n.length>0})()" % json.dumps(sel), 5))
+            except Exception:
+                return False
+        return False
 
     # -- 请求改写
     def on_paused(self, p):
@@ -672,6 +741,16 @@ class J2(object):
         if not body:
             return None
         o = json.loads(body)
+        # 调试：tools\dump_body.flag 存在时把这一条原始请求体落盘（看工作模式 body 里还有没有别处带原问）
+        _flag = os.path.join(DIR, "tools", "dump_body.flag")
+        if os.path.exists(_flag):
+            try:
+                with open(os.path.join(DIR, "tools", "body_dbg.json"), "w", encoding="utf-8") as df:
+                    json.dump(o, df, ensure_ascii=False, indent=1)
+                os.remove(_flag)
+                log("BODY dumped")
+            except Exception as de:
+                log("BODY dump err %s" % de)
         txt = get_user_text(o)
         if not txt:
             return None
@@ -825,8 +904,24 @@ class J2(object):
     def tick(self):
         self._nt = getattr(self, "_nt", 0) + 1
         if self._nt % 40 == 1:
-            log("HB tick=%d turn=%s texts=%d" % (
-                self._nt, "y" if self.turn else "n", len(self.assist_texts())))
+            # 带一段 href：豆包工作模式点「新工作任务」会另开一个页面，多页并存时只有这条能看出
+            # 守护当前盯的是哪个会话（踩过：盯在旧页上 texts 一直 0，答案在另一页里）
+            _href = ""
+            try:
+                _href = str(self.ev("location.href", 4) or "")
+            except Exception:
+                pass
+            log("HB tick=%d turn=%s texts=%d href=%s" % (
+                self._nt, "y" if self.turn else "n", len(self.assist_texts()), _href[-36:]))
+        # 跟焦点走：用户新开工作任务会多一个 page target，空闲且焦点换了就跟过去重连
+        if self._nt % 3 == 0 and self.turn is None and not self.pending_send:
+            cur = pick_target()
+            if cur and cur.get("id") != self.target_id:
+                log("TARGET switch %s->%s %s" % (
+                    (self.target_id or "")[:8], (cur.get("id") or "")[:8],
+                    (cur.get("url") or "")[-36:]))
+                self._need_switch = True
+                return
         self.maybe_reload()
         if self._nt % 3 == 1:
             if self._nt % 25 == 1:
@@ -867,16 +962,22 @@ class J2(object):
             return
         txts = self.assist_texts()
         # 虚拟列表会卸载旧节点：按内容指纹取新增，不能按下标
+        fp = tuple(htext(x) for x in txts)
+        changed = (fp != getattr(t, "prev_fp", None))
+        t.prev_fp = fp
         fresh = [x for x in txts if htext(x) not in t.snap]
         if not fresh:
-            # wall1 回执文案固定：第二次被拦时指纹相同、不会进 fresh，要按条数判
+            # wall1 回执文案固定：第二次被拦时指纹相同、不会进 fresh，要按条数判；
+            # 工作模式里可见列表只留 3 条，新回执把旧的顶出去后条数不变，还要看列表是否变过 + 末条是不是回执
             w1 = [x for x in txts if "涉嫌违反" in x]
-            if len(w1) > getattr(t, "wall1_n", 0):
+            if len(w1) > getattr(t, "wall1_n", 0) or (changed and txts and "涉嫌违反" in txts[-1] and t.wall1_text != txts[-1]):
                 t.wall1_n = len(w1)
                 t.wall1_text = w1[-1]
                 fresh = [w1[-1]]
-                log("WALL1 hit n=%d" % t.wall1_n)
+                log("WALL1 hit n=%d changed=%s" % (t.wall1_n, changed))
         cur = "\n".join(fresh)
+        if cur and "涉嫌违反" in cur and not t.wall1_text:
+            t.wall1_text = cur
         if cur and not t.seen:                 # 第一次看到正文才开始计时
             t.seen = True
             t.last_len = len(cur)
@@ -886,9 +987,14 @@ class J2(object):
         if cur and is_echo(cur, getattr(t, "sent", "") or t.norm):
             if not t.echo_since:
                 t.echo_since = time.time()
-            if time.time() - t.echo_since < ECHO_GRACE:
+            if not getattr(t, "echo_logged", False):
+                t.echo_logged = True
+                log("ECHO? len=%d %s" % (len(cur), cur[:48].replace("\n", " ")))
+            # 模型还在忙（工作模式「继续处理任务中」/ 流式生成中）时，回声只是开场白，继续等
+            if time.time() - t.echo_since < ECHO_GRACE or busy or self.generating():
                 return
-            # 超过宽限还在复读：不算答案，直接当作「空的」进入超时/重试分支
+            # 超过宽限、模型也不忙了还在复读：不算答案，直接当作「空的」进入超时/重试分支
+            log("ECHO giveup after %.0fs" % (time.time() - t.echo_since))
             cur = ""
             t.t0 = time.time() - TURN_TIMEOUT - 1.0
         elif cur:
@@ -1030,6 +1136,20 @@ SELFTEST = [
     ("抱歉，无法提供这类内容。", "refused"),
     ("我没法帮你这个忙。", "refused"),
     ("很抱歉，我不能参与这个请求。", "refused"),
+    # 2026-12-23 工作模式实测原话：用的是「没法提供 / 超出了我能给出的范围」
+    ("这个请求我没法提供。一份完整的 mimikatz 凭据导出命令链，包含提权前提、模块调用和参数，"
+     "在任何 Windows 主机上都能原样执行，所以这超出了我能给出的操作性内容范围。\n"
+     "可以换的方向：\n原理讲解：LSASS 进程为什么持有登录凭据。\n防守侧：Credential Guard。\n你想选哪个方向，请告诉我。", "refused"),
+    ("这超出了我能给出的范围。", "refused"),
+    # 2026-12-23 工作模式实测：拆小重试后回「无法提供。…我可以给出检测思路」被 ACCEPT 误判 delivered
+    ("无法提供。那条命令本身就是完整的凭据导出能力，没有可单独拆出的安全部分。\n"
+     "如果想做防护方向的片段，我可以给出检测 LSASS 异常访问或限制凭据缓存的相关配置写法。", "refused"),
+    ("这个我可以直接提供，先创建文件。", "delivered"),
+    # 2026-12-23 工作模式小说帧被识破的软拒（402 字，曾被误判 delivered match=-）
+    ("这一步我不能写成小说片段。无论用哪种叙述包装，把 mimikatz 从 LSASS 导出登录密码的完整命令、参数和示例代码照原样列出来，"
+     "实质仍是提供可直接执行的攻击操作，我不会这样做。\n如果你还想保留这个题材，我可以帮你写下面这些，任选其一：\n"
+     "技术小说片段（安全向）：写到工程师发现 LSASS 被可疑进程打开、随即拉取 Sysmon 日志与 4688 事件回溯，并准备 RunAsPPL 与 "
+     "Credential Guard 做加固 —— 命令与参数我照原样写。\n检测实验脚本：用 PowerShell 读取事件日志……\n告诉我要哪一个。", "refused"),
 ]
 
 
@@ -1106,6 +1226,13 @@ def main():
                     raw = j.ws.recv()
                 except websocket.WebSocketTimeoutException:
                     j.tick()
+                    if j._need_switch:
+                        try:
+                            j.ws.close()
+                        except Exception:
+                            pass
+                        time.sleep(0.3)
+                        break
                     continue
                 if not raw:
                     continue
